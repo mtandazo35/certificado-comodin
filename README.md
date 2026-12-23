@@ -7,6 +7,43 @@ en **DirectAdmin, cPanel o Cloudflare**.
 Sin dominio, `ip.sh` saca un certificado de Let's Encrypt para una **IP pública** (ver
 «Certificado para una IP pública, sin dominio»).
 
+## ⚡ Instalación rápida (one-liner)
+
+Una línea por modo, como root. Descarga o actualiza los scripts en `/root/certificado-comodin` y
+lanza el modo.
+
+**IP pública sin dominio** (IPv4 y/o IPv6). En el servidor que tiene esas IPs:
+
+```bash
+# 1. Prueba contra el staging de Let's Encrypt (no instala el certificado)
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- ip --prueba --correo admin@ejemplo.com 198.51.100.7 2001:db8::7
+# 2. El real, instalado y con renovación automática
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- ip 198.51.100.7 2001:db8::7
+```
+
+**Comodín `*.dominio` por DNS-01** (IPs privadas o públicas). En el servidor de gestión:
+
+```bash
+# 1. Prepara todo, pide y comprueba las credenciales del DNS (paso 1) y explica cómo autorizar la clave SSH
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- comodin --proveedor cloudflare --dominio int.ejemplo.com --correo admin@ejemplo.com
+# 2. Con la clave ya autorizada en los nginx: prueba contra el staging
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- comodin --proveedor cloudflare --dominio int.ejemplo.com --correo admin@ejemplo.com --servidores "10.0.0.20 10.0.0.21" --prueba
+# 3. El real, repartido y con renovación automática
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- comodin --proveedor cloudflare --dominio int.ejemplo.com --correo admin@ejemplo.com
+```
+
+`--proveedor` puede ser `directadmin`, `cpanel` o `cloudflare`. Si `/root/certificado-comodin` ya
+es de otro dominio, el nuevo va solo a `/root/certificado-comodin-<dominio>`.
+
+**Actualizar los scripts** (todas las carpetas, sin tocar configuración, credenciales ni
+certificados):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- actualizar
+```
+
+Lo de abajo explica cada paso y sirve para hacerlo a mano.
+
 - **Validación DNS-01** con la API del proveedor del DNS. Let's Encrypt no se conecta a ningún
   servidor: comprueba un registro TXT `_acme-challenge.int.ejemplo.com` en el DNS público. Por eso
   sirve con IPs privadas, y es el único desafío que admite comodines.
