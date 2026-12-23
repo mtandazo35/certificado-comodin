@@ -4,6 +4,9 @@ Un certificado **comodín de Let's Encrypt** (`*.int.ejemplo.com`) para varias w
 nginx y **IPs privadas**, emitido una sola vez y repartido a todos los servidores. Funciona con el DNS
 en **DirectAdmin, cPanel o Cloudflare**.
 
+Sin dominio, `ip.sh` saca un certificado de Let's Encrypt para una **IP pública** (ver
+«Certificado para una IP pública, sin dominio»).
+
 - **Validación DNS-01** con la API del proveedor del DNS. Let's Encrypt no se conecta a ningún
   servidor: comprueba un registro TXT `_acme-challenge.int.ejemplo.com` en el DNS público. Por eso
   sirve con IPs privadas, y es el único desafío que admite comodines.
@@ -192,6 +195,60 @@ igualmente:
 - **Protección contra DNS rebinding.** Los resolvers que la tienen (Unbound con `private-address`,
   dnsmasq) descartan esas respuestas. Hay que añadir `private-domain: "int.ejemplo.com"` en Unbound o
   `rebind-domain-ok=/int.ejemplo.com/` en dnsmasq.
+
+## Certificado para una IP pública, sin dominio (`ip.sh`)
+
+Si no hay dominio, Let's Encrypt también firma una **IP pública** (desde enero de 2026). Funciona
+distinto del comodín:
+
+| | Comodín (`emitir.sh`) | IP (`ip.sh`) |
+|---|---|---|
+| Validación | DNS-01 (registro TXT) | **HTTP-01**: Let's Encrypt entra al **puerto 80 de la IP** desde internet |
+| Dónde se ejecuta | servidor de gestión, que reparte por SSH | **en el mismo servidor** que recibe el tráfico de esa IP |
+| Duración | 90 días, se renueva a los 60 | **~6 días** (perfil `shortlived`), se renueva a los 3 |
+| IPs privadas | sí, con un nombre | **no**: ninguna CA pública firma IPs privadas (para eso, step-ca-installer) |
+
+Requisitos:
+- La IP es pública y su puerto 80 llega a este servidor desde internet. Vale con NAT, si el 80 se
+  reenvía hasta aquí.
+- El 80 está abierto en el firewall y **sin geobloqueo**: Let's Encrypt valida desde varios países.
+- Solo IPv4, por ahora.
+
+```bash
+cd /root/certificado-comodin
+./ip.sh --prueba --correo admin@ejemplo.com 198.51.100.7   # staging: comprueba que todo llega
+./ip.sh 198.51.100.7                                       # el real, instalado y con renovación
+```
+
+**Si el servidor tiene nginx activo**, `ip.sh` lo prepara para el desafío:
+1. Respalda `/etc/nginx` en `/root/backups/`.
+2. Crea `/etc/nginx/conf.d/certificado-ip-<IP>.conf`: un `server {}` del puerto 80 para `Host: <IP>`
+   que entrega el desafío y redirige el resto a `https://`.
+3. Comprueba en local que nginx entrega el desafío **antes** de pedir nada a Let's Encrypt.
+
+Si otro `server {}` ya tiene `server_name <IP>`, no se toca. El script indica qué `location` hay
+que añadirle.
+
+Quedan instalados:
+- `/etc/nginx/ssl/<IP>/fullchain.pem` y `key.pem`;
+- `/etc/nginx/snippets/ssl-<IP>.conf`.
+
+Cada renovación ejecuta `nginx -t` y recarga. Para servir el HTTPS, añade el bloque del 443 como
+en el paso 5, con `server_name <IP>;` e `include snippets/ssl-<IP>.conf;`.
+
+**Si no hay nginx**, usa el modo *standalone* de acme.sh:
+- El puerto 80 tiene que estar **libre**. `ip.sh` instala `socat`, que lo necesita acme.sh.
+- El certificado queda en `/etc/ssl/certificado-ip/<IP>/`.
+- Con `--recarga "comando"` se ejecuta ese comando tras cada renovación. Por ejemplo:
+  `./ip.sh --recarga "systemctl reload haproxy" <IP>`.
+
+**Renovación y alerta.**
+- El cron `/etc/cron.d/certificado-ip` corre dos veces al día. Si una renovación falla, quedan unos
+  3 días de reintentos antes de que caduque.
+- Por eso la alerta es **obligatoria** con este modo. Cron + push de Kuma, como en
+  «Alerta si la renovación falla»:
+  `./ip.sh --alerta 2 >/dev/null 2>&1 && curl -fsS -m 10 "https://KUMA/api/push/CLAVE?status=up&msg=OK"`.
+- `./ip.sh --estado` muestra las IPs de este servidor y lo que les queda.
 
 ## Varios dominios o varios proveedores
 
