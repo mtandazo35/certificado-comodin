@@ -112,11 +112,24 @@ servidor de gestión:
 
 ## Paso 4. Emitir y repartir
 
+Tres pasos, en este orden:
+
 ```bash
 cd /root/certificado-comodin
-./emitir.sh
+./emitir.sh --verificar   # 1. solo comprueba las credenciales (segundos)
+./emitir.sh --prueba      # 2. emisión completa contra el staging de Let's Encrypt
+./emitir.sh               # 3. el certificado real, repartido y con renovación
 ```
 
+- **`--verificar`** hace una llamada de lectura a la API del proveedor: comprueba que el token o la
+  Login Key funciona y que la zona de esa cuenta contiene `DOMINIO`. `emitir.sh` lo hace también
+  siempre antes de emitir, así que un token mal copiado da error al instante y no tras esperar
+  `ESPERA_DNS`. Unas credenciales que no pasan esta comprobación no se guardan.
+- **`--prueba`** recorre todo el proceso real (API, TXT, propagación, validación) contra el
+  **staging** de Let's Encrypt, que no tiene los límites de emisión del real. El certificado de
+  prueba queda en `./prueba/`. No se reparte, no toca el real ni crea el cron, y los navegadores
+  no lo aceptan. Repite `--prueba` las veces que haga falta hasta que salga bien. Así los intentos
+  fallidos no gastan el límite del real, que bloquea el dominio durante horas.
 - **La primera vez pide las credenciales del paso 1.** Lo secreto no se ve al escribirlo.
   Las guarda acme.sh en `./acme/` (solo root). Esa carpeta es exclusiva de este dominio: si otro
   dominio usa otra cuenta del mismo proveedor, sus credenciales no se mezclan.
@@ -213,6 +226,29 @@ y a su snippet (`ssl-<dominio>.conf`).
 
 Registro de todo: `/var/log/certificado-comodin.log`.
 
+### Alerta si la renovación falla
+
+Una renovación que falla (por ejemplo, porque caducó la credencial del DNS) solo queda en el log.
+`estado.sh --alerta DÍAS` sale con código 1 y una línea `ALERTA: ...` en estos casos:
+- el certificado de gestión o el de algún servidor vence en menos de DÍAS días;
+- algún servidor no tiene el certificado actual o no tiene ninguno;
+- algún servidor no responde por SSH.
+
+Si todo está bien, escribe `OK: ...` y sale con 0. Se renueva a los 60 días de 90, así que con
+`--alerta 20` el aviso llega cuando ya han fallado unos diez días de intentos.
+
+Con **Uptime Kuma**, crea un monitor de tipo **Push** con intervalo de 1 día y deja un cron en el
+servidor de gestión:
+
+```bash
+cat > /etc/cron.d/certificado-comodin-alerta <<'EOF'
+30 8 * * * root /root/certificado-comodin/estado.sh --alerta 20 >/dev/null 2>&1 && curl -fsS -m 10 "https://KUMA/api/push/CLAVE?status=up&msg=OK" >/dev/null
+EOF
+```
+
+Si `estado.sh` da alerta, no se hace el push y Kuma marca el monitor como caído. En Zabbix sirve
+lo mismo con un `UserParameter` que devuelva el código de salida.
+
 ## Problemas conocidos
 
 | Síntoma | Causa | Arreglo |
@@ -223,4 +259,5 @@ Registro de todo: `/var/log/certificado-comodin.log`.
 | `SIN ACCESO por SSH` | falta la clave en `authorized_keys`, o el `from=` no coincide con la IP del servidor de gestión | paso 3 |
 | `nginx -t falló` | error en la configuración del sitio | el certificado anterior queda en su sitio; corregir y `./distribuir.sh <IP>` |
 | El navegador muestra otro certificado | el sitio no incluye el snippet del dominio, o el nombre no es del comodín | paso 5 y la columna de sitios de `estado.sh` |
-| Caduca sin aviso | la credencial del DNS caducó y la renovación falla en silencio | `./estado.sh` cada mes; renovar la credencial antes de su fecha |
+| Caduca sin aviso | la credencial del DNS caducó y la renovación falla en silencio | `estado.sh --alerta 20` en cron con Kuma (ver «Alerta si la renovación falla»); `./emitir.sh --verificar` tras renovar la credencial |
+| `--prueba` funciona pero el real falla por límite | demasiados intentos reales fallidos en poco tiempo | esperar lo que indique el error; probar siempre antes con `--prueba` |
