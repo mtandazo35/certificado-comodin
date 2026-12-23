@@ -42,6 +42,10 @@ certificados):
 curl -fsSL https://raw.githubusercontent.com/mtandazo35/certificado-comodin/main/instalar.sh | sudo bash -s -- actualizar
 ```
 
+**¿IP privada sin dominio?** Ninguna CA pública la firma: usa
+[step-ca-installer](https://github.com/mtandazo35/step-ca-installer), una CA propia cuya raíz se
+instala en los equipos.
+
 Lo de abajo explica cada paso y sirve para hacerlo a mano.
 
 - **Validación DNS-01** con la API del proveedor del DNS. Let's Encrypt no se conecta a ningún
@@ -243,7 +247,7 @@ distinto del comodín:
 | Validación | DNS-01 (registro TXT) | **HTTP-01**: Let's Encrypt entra al **puerto 80 de la IP** desde internet |
 | Dónde se ejecuta | servidor de gestión, que reparte por SSH | **en el mismo servidor** que recibe el tráfico de esa IP |
 | Duración | 90 días, se renueva a los 60 | **~6 días** (perfil `shortlived`), se renueva a los 3 |
-| IPs privadas | sí, con un nombre | **no**: ninguna CA pública firma IPs privadas (para eso, step-ca-installer) |
+| IPs privadas | sí, con un nombre | **no**: ninguna CA pública firma IPs privadas (para eso, [step-ca-installer](https://github.com/mtandazo35/step-ca-installer)) |
 
 Requisitos:
 - La IP es pública y su puerto 80 llega a este servidor desde internet. Vale con NAT, si el 80 se
