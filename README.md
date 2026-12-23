@@ -212,18 +212,25 @@ Requisitos:
 - La IP es pública y su puerto 80 llega a este servidor desde internet. Vale con NAT, si el 80 se
   reenvía hasta aquí.
 - El 80 está abierto en el firewall y **sin geobloqueo**: Let's Encrypt valida desde varios países.
-- Solo IPv4, por ahora.
+- **IPv4 e IPv6.** Varias IPs en la misma orden dan **un solo certificado** que las cubre todas
+  (lo normal: la IPv4 y la IPv6 del servidor). Let's Encrypt valida cada una por separado, así que
+  el 80 tiene que llegar por todas.
+- La IPv6 se pasa a la forma canónica (`2606:4700:4700:0:0:0:0:1111` → `2606:4700:4700::1111`),
+  que es como la espera Let's Encrypt y como la compara nginx en `server_name`.
 
 ```bash
 cd /root/certificado-comodin
-./ip.sh --prueba --correo admin@ejemplo.com 198.51.100.7   # staging: comprueba que todo llega
-./ip.sh 198.51.100.7                                       # el real, instalado y con renovación
+./ip.sh --prueba --correo admin@ejemplo.com 198.51.100.7 2001:db8::7   # staging
+./ip.sh 198.51.100.7 2001:db8::7                                       # el real
 ```
+
+(Las IPs de los ejemplos son de documentación; `ip.sh` las rechaza a propósito.)
 
 **Si el servidor tiene nginx activo**, `ip.sh` lo prepara para el desafío:
 1. Respalda `/etc/nginx` en `/root/backups/`.
-2. Crea `/etc/nginx/conf.d/certificado-ip-<IP>.conf`: un `server {}` del puerto 80 para `Host: <IP>`
-   que entrega el desafío y redirige el resto a `https://`.
+2. Crea `/etc/nginx/conf.d/certificado-ip-<IP>.conf`: un `server {}` del puerto 80 (y `[::]:80`
+   si hay IPv6) para `Host: <IP>` / `Host: [<IPv6>]` que entrega el desafío y redirige el resto a
+   `https://`. En los nombres de archivo los `:` de la IPv6 pasan a `_`.
 3. Comprueba en local que nginx entrega el desafío **antes** de pedir nada a Let's Encrypt.
 
 Si otro `server {}` ya tiene `server_name <IP>`, no se toca. El script indica qué `location` hay
